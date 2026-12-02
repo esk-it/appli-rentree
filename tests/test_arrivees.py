@@ -233,6 +233,29 @@ def test_l_arrivant_entre_au_referentiel_avec_sa_photographie(session, etab):
     assert sn.classe == "2_1"
 
 
+def test_sans_identifiant_charlemagne_on_calcule_mais_on_ne_cree_pas(session, etab):
+    """La base exige l'identifiant : l'erreur doit être dite, pas une IntegrityError."""
+    import pytest
+
+    from backend.models import Personne
+    from backend.services.arrivees import (
+        ArriveeImpossible,
+        enregistrer_arrivee,
+        proposer_arrivee,
+    )
+
+    site, an = etab
+    p = proposer_arrivee(
+        session, site_id=site.id, type_personne="eleve", nom="LE GUEN",
+        prenom="Nolan", classe="2_1", annee_id=an.id,
+    )
+    assert p.login_propose and p.email_propose
+    assert any("identifiant Charlemagne" in a for a in p.avertissements)
+    with pytest.raises(ArriveeImpossible, match="identifiant Charlemagne"):
+        enregistrer_arrivee(session, p, site_id=site.id, annee_id=an.id, mode="reel")
+    assert session.query(Personne).filter_by(nom="LE GUEN").count() == 0
+
+
 def test_l_adresse_choisie_est_ecrite_et_ne_se_recalcule_pas(
     session, etab, personne_factory
 ):

@@ -101,6 +101,9 @@
     };
   }
 
+  /** Sans lui, on peut calculer un aperçu, pas créer. */
+  let idValide = $derived(/^\d+$/.test(idCharlemagne.trim()));
+
   let peutProposer = $derived(
     Boolean(
       siteId && anneeId && nom.trim() && prenom.trim() &&
@@ -394,8 +397,10 @@
           id="a-id"
           class="champ mt-1 w-36"
           bind:value={idCharlemagne}
+          oninput={() => { if (!enregistree) proposition = null; }}
           inputmode="numeric"
-          placeholder="facultatif"
+          placeholder="ex. 5292"
+          title="Le numéro de la fiche dans Charlemagne. Il faut l'avoir pour créer : c'est lui qui fait le badge et l'ID unique de KoXo."
         />
       </div>
       <div>
@@ -585,14 +590,16 @@
       </div>
 
       <BarreAction
-        message="Rien n'est modifié tant que tu n'as pas validé. Les systèmes sans API se cochent à la main, une fois le geste fait de leur côté — le fichier se produit depuis « Produire un fichier »."
+        message={idValide || enregistree
+          ? "Rien n'est modifié tant que tu n'as pas validé. Les systèmes sans API se cochent à la main, une fois le geste fait de leur côté — le fichier se produit depuis « Produire un fichier »."
+          : "Il manque l'identifiant Charlemagne : saisis d'abord la personne dans Charlemagne, reporte son numéro en haut, puis « Calculer » à nouveau."}
       >
         <Bouton onclick={recommencer}>Annuler</Bouton>
         <Bouton
           variante="primary"
           icon={Check}
           occupe={occupe}
-          disabled={Boolean(enregistree)}
+          disabled={Boolean(enregistree) || !idValide}
           onclick={enregistrer}
         >
           {#if enregistree}

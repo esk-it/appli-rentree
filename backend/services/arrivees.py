@@ -64,6 +64,14 @@ class ArriveeImpossible(Exception):
     """Ce qui empêche l'arrivée, dit avant d'écrire quoi que ce soit."""
 
 
+SANS_IDENTIFIANT = (
+    "Il faut l'identifiant Charlemagne pour créer la personne : c'est lui "
+    "qui donne le badge et l'ID unique de KoXo, et qui évite que la "
+    "prochaine ingestion la crée une seconde fois. Saisis-la d'abord dans "
+    "Charlemagne, puis reporte son identifiant ici."
+)
+
+
 @dataclass
 class PropositionArrivee:
     """Ce que le programme propose, avant d'écrire."""
@@ -169,9 +177,7 @@ def proposer_arrivee(
 
     if id_charlemagne is None:
         prop.avertissements.append(
-            "Sans identifiant Charlemagne, ce compte n'aura pas d'ID unique. "
-            "La synchronisation KoXo ne saura pas le reconnaître — il faudra "
-            "l'y créer à la main."
+            SANS_IDENTIFIANT + " Le calcul ci-dessous n'est qu'un aperçu."
         )
     else:
         prop.badge = Personne.calculer_badge(type_personne, id_charlemagne)
@@ -243,6 +249,11 @@ def enregistrer_arrivee(
         )
 
     if personne is None:
+        # La fiche Charlemagne fait l'identité : sans son numéro, pas de
+        # badge, pas d'ID unique pour KoXo, et la prochaine ingestion
+        # créerait l'élève une seconde fois. La base le refuse d'ailleurs.
+        if id_charlemagne is None:
+            raise ArriveeImpossible(SANS_IDENTIFIANT)
         personne = Personne(
             type=proposition.type_personne,
             id_charlemagne=id_charlemagne,
