@@ -86,7 +86,7 @@ def test_l_adresse_que_la_base_koxo_detient_est_essayee(session, ecole):
     r = _relever(session, [_compte(f"isabelle.leduff@{DOMAINE}", "LE DUFF", "Isabelle")])
     (x,) = r.relevees
     assert x.adresse_google == f"isabelle.leduff@{DOMAINE}"
-    assert x.adresse_affichee == f"isabelle.le.duff@{DOMAINE}"
+    assert x.adresse_affichee == f"isabelle.leduff@{DOMAINE}"
 
 
 def test_les_adresses_deja_constatees_ne_sont_pas_touchees(session, ecole):

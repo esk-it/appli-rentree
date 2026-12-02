@@ -84,6 +84,9 @@ class PropositionArrivee:
     doublon, on complète."""
 
     avertissements: list[str] = field(default_factory=list)
+    adresse_verifiee_google: bool | None = None
+    """Vrai : Google confirme que l'adresse est libre. Faux : Google n'a pas
+    répondu. `None` : le programme n'a pas accès à Google."""
 
     @property
     def peut_etre_enregistree(self) -> bool:
@@ -100,8 +103,13 @@ def proposer_arrivee(
     annee_id: int,
     classe: str | None = None,
     id_charlemagne: int | None = None,
+    existe_chez_google=None,
 ) -> PropositionArrivee:
     """Ce que deviendrait cette personne, sans rien écrire.
+
+    `existe_chez_google(adresse) -> bool | None` : vrai si un compte ou un
+    groupe de la console porte déjà l'adresse, `None` si Google n'a pas pu
+    répondre. Sans lui, l'adresse n'est vérifiée qu'au référentiel.
 
     L'identifiant et l'adresse sortent des règles ordinaires : celles qui
     ont nommé les 1 820 autres. Une arrivée nommée à part serait une
@@ -183,7 +191,9 @@ def proposer_arrivee(
                 f"L'identifiant « {p.login_base} » est déjà pris : "
                 f"« {p.login_propose} » a été retenu."
             )
-        prop.email_propose = _adresse_libre(session, prenom, nom, site, prop)
+        prop.email_propose = _adresse_libre(
+            session, prenom, nom, site, prop, existe_chez_google=existe_chez_google
+        )
 
     if type_personne == "eleve":
         if not classe:
@@ -326,32 +336,69 @@ def _correspondance(
 
 
 def _adresse_libre(
-    session: Session, prenom: str, nom: str, site: Site, prop: PropositionArrivee
+    session: Session,
+    prenom: str,
+    nom: str,
+    site: Site,
+    prop: PropositionArrivee,
+    existe_chez_google=None,
 ) -> str:
-    """`prenom.nom@domaine`, suffixé si quelqu'un la porte déjà.
+    """`prenom.nom@domaine`, puis `prenom.nom1@`, `prenom.nom2@`… si elle est prise.
 
-    Deux personnes du même prénom et du même nom calculent la même
-    adresse ; Google refuse la seconde. La règle est celle du module des
-    homonymies, appliquée ici à une personne qui n'existe pas encore.
+    ## Prise par qui
+
+    Par une fiche du référentiel — toutes années, sortis compris, adresse
+    constatée, attribuée ou calculée — par un compte relevé dans KoXo, et,
+    quand le programme peut lire Google, **par un compte ou un groupe de la
+    console**. C'est la seule vérification qui vaille : un ancien élève
+    effacé du référentiel garde son compte, et Google refuserait la
+    création (Johann, 02/12/2026 : « être sûr qu'elle n'est pas déjà prise »).
+
+    Le suffixe se colle au nom, à partir de 1 : `nolan.leguen1@`.
     """
-    from backend.services.adresses_homonymes import _prochaine_libre
+    from backend.models import LoginReserve
+    from backend.services.adresses_homonymes import SUFFIXE_MAX
     from backend.services.regles_metier import calculer_email
 
     base = calculer_email(prenom, nom, site.domaine_mail)
     if not base:
         return ""
-    prises = {
-        (p.email or "").strip().lower()
-        for p in session.query(Personne).all()
-        if (p.email or "").strip()
-    }
-    if base.lower() not in prises:
-        return base
-    libre = _prochaine_libre(base.lower(), prises)
-    prop.avertissements.append(
-        f"L'adresse « {base} » est déjà portée : « {libre} » a été retenue."
-    )
-    return libre
+    base = base.lower()
+    prises: set[str] = set()
+    for p in session.query(Personne).all():
+        for a in (p.email_constate, p.email_attribuee, p.email):
+            if (a or "").strip():
+                prises.add(a.strip().lower())
+    for r in session.query(LoginReserve).filter(LoginReserve.email.isnot(None)):
+        prises.add((r.email or "").strip().lower())
+
+    locale, _, domaine = base.partition("@")
+    refus: list[str] = []
+    for i in range(0, SUFFIXE_MAX + 1):
+        candidate = base if i == 0 else f"{locale}{i}@{domaine}"
+        if candidate in prises:
+            refus.append(f"{candidate} (référentiel)")
+            continue
+        if existe_chez_google is not None:
+            chez_google = existe_chez_google(candidate)
+            if chez_google is None:
+                prop.adresse_verifiee_google = False
+                prop.avertissements.append(
+                    "Google n'a pas pu être interrogé : l'adresse n'est vérifiée "
+                    "qu'au référentiel. La console refusera la création si elle "
+                    "existe déjà."
+                )
+            elif chez_google:
+                refus.append(f"{candidate} (Google)")
+                continue
+            else:
+                prop.adresse_verifiee_google = True
+        if refus:
+            prop.avertissements.append(
+                "Adresse déjà prise : " + ", ".join(refus) + f" — « {candidate} » a été retenue."
+            )
+        return candidate
+    raise ArriveeImpossible(f"Aucune adresse libre pour {base} en dessous de {SUFFIXE_MAX}.")
 
 
 # ---------------------------------------------------------------------------

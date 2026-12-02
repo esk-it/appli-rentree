@@ -75,13 +75,16 @@ class TestEmail:
         "prenom,nom,domaine,attendu",
         [
             ("Tifenn", "ARGOUARC'H", "lekreisker.fr", "tifenn.argouarch@lekreisker.fr"),
-            ("Nawel", "BACH HAMBA", "lekreisker.fr", "nawel.bach.hamba@lekreisker.fr"),
+            # Un seul point depuis le 02/12/2026 : les espaces sont supprimés.
+            ("Nawel", "BACH HAMBA", "lekreisker.fr", "nawel.bachhamba@lekreisker.fr"),
             (
                 "Loris",
                 "BEN HAMOU--PEPIN",
                 "lekreisker.fr",
-                "loris.ben.hamou-pepin@lekreisker.fr",
+                "loris.benhamou-pepin@lekreisker.fr",
             ),
+            ("Nolan", "LE GUEN", "lekreisker.fr", "nolan.leguen@lekreisker.fr"),
+            ("Marie Lou", "LE GALL", "lekreisker.fr", "marielou.legall@lekreisker.fr"),
             (
                 "Mia",
                 "BELLEC--ILY",
@@ -103,6 +106,16 @@ class TestEmail:
 
     def test_les_deux_vides(self):
         assert calculer_email("", "", "lekreisker.fr") == ""
+
+    def test_un_compte_existant_se_reconnait_aux_deux_ecritures(self):
+        """141 élèves ont un compte à l'ancienne écriture, à points."""
+        from backend.services.regles_metier import variantes_email
+
+        assert variantes_email("Nolan", "LE GUEN", "lekreisker.fr") == [
+            "nolan.leguen@lekreisker.fr",
+            "nolan.le.guen@lekreisker.fr",
+        ]
+        assert variantes_email("Jean", "DUPONT", "x.fr") == ["jean.dupont@x.fr"]
 
 
 class TestNormaliserPourEmail:

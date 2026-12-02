@@ -91,7 +91,82 @@ def test_l_adresse_d_un_homonyme_est_suffixee(session, etab, personne_factory):
         prenom="Louise", classe="2_1", annee_id=an.id, id_charlemagne=99003,
     )
     assert p.email_propose == "louise.martin1@lekreisker.fr"
-    assert any("déjà portée" in a for a in p.avertissements)
+    assert any("déjà prise" in a for a in p.avertissements)
+
+
+def test_l_adresse_d_un_nom_compose_n_a_qu_un_point(session, etab):
+    """Johann, 02/12/2026 : `nolan.leguen@`, pas `nolan.le.guen@`."""
+    from backend.services.arrivees import proposer_arrivee
+
+    site, an = etab
+    p = proposer_arrivee(
+        session, site_id=site.id, type_personne="eleve", nom="LE GUEN",
+        prenom="Nolan", classe="2_1", annee_id=an.id,
+    )
+    assert p.email_propose == "nolan.leguen@lekreisker.fr"
+    assert p.login_propose == "nleguen"
+
+
+def test_une_adresse_prise_chez_google_passe_au_suffixe_suivant(session, etab):
+    """Un ancien élève effacé du référentiel garde son compte Google."""
+    from backend.services.arrivees import proposer_arrivee
+
+    site, an = etab
+    chez_google = {"nolan.leguen@lekreisker.fr", "nolan.leguen1@lekreisker.fr"}
+    demandees = []
+
+    def existe(adresse):
+        demandees.append(adresse)
+        return adresse in chez_google
+
+    p = proposer_arrivee(
+        session, site_id=site.id, type_personne="eleve", nom="LE GUEN",
+        prenom="Nolan", classe="2_1", annee_id=an.id, existe_chez_google=existe,
+    )
+    assert p.email_propose == "nolan.leguen2@lekreisker.fr"
+    assert p.adresse_verifiee_google is True
+    assert demandees == [
+        "nolan.leguen@lekreisker.fr",
+        "nolan.leguen1@lekreisker.fr",
+        "nolan.leguen2@lekreisker.fr",
+    ]
+    assert any("(Google)" in a for a in p.avertissements)
+
+
+def test_sans_reponse_de_google_l_adresse_reste_verifiee_au_referentiel(session, etab):
+    from backend.services.arrivees import proposer_arrivee
+
+    site, an = etab
+    p = proposer_arrivee(
+        session, site_id=site.id, type_personne="eleve", nom="LE GUEN",
+        prenom="Nolan", classe="2_1", annee_id=an.id,
+        existe_chez_google=lambda adresse: None,
+    )
+    assert p.email_propose == "nolan.leguen@lekreisker.fr"
+    assert p.adresse_verifiee_google is False
+    assert any("n'a pas pu être interrogé" in a for a in p.avertissements)
+
+
+def test_un_identifiant_d_une_fiche_reunie_n_est_pas_repropose(session, etab):
+    """Il a pu servir sur un serveur KoXo, où le mode non destructif le garde."""
+    from backend.models import FicheFusionnee
+    from backend.services.arrivees import proposer_arrivee
+
+    site, an = etab
+    colonnes = {c.name for c in FicheFusionnee.__table__.columns}
+    valeurs = {"login": "nleguen", "nom": "LE GUEN", "prenom": "Nolan"}
+    for c in FicheFusionnee.__table__.columns:
+        if c.name in valeurs or c.nullable or c.primary_key or c.default is not None:
+            continue
+        valeurs[c.name] = 0 if "id" in c.name else "x"
+    session.add(FicheFusionnee(**{k: v for k, v in valeurs.items() if k in colonnes}))
+    session.commit()
+
+    p = proposer_arrivee(
+        session, site_id=site.id, type_personne="eleve", nom="LE GUEN",
+        prenom="Nolan", classe="2_1", annee_id=an.id,
+    )
+    assert p.login_propose == "nleguen1"
 
 
 def test_une_classe_hors_table_est_refusee(session, etab):

@@ -425,6 +425,17 @@
             <Pastille etat="ecart" texte="Existe déjà au référentiel" />
           {:else}
             <Pastille etat="pret" texte="Aucun homonyme" />
+            <!-- Contre quoi l'identifiant et l'adresse ont été vérifiés : on
+                 ne propose une valeur que parce qu'on la sait libre. -->
+            {#if proposition.adresse_verifiee_google === true}
+              <span title="Aucun compte, alias ni groupe Google ne porte cette adresse ; l'identifiant n'est porté par aucune fiche du référentiel ni aucun compte KoXo relevé.">
+                <Pastille etat="pret" texte="Libre chez Google" />
+              </span>
+            {:else}
+              <span title="L'identifiant et l'adresse ne sont portés par aucune fiche du référentiel ni aucun compte KoXo relevé. Google n'a pas été interrogé : la console refusera la création si l'adresse existe déjà.">
+                <Pastille etat="attente" texte="Vérifiée au référentiel seulement" />
+              </span>
+            {/if}
           {/if}
         </div>
         <button

@@ -139,7 +139,7 @@ def relever(
             récente.
     """
     from backend.models import LoginReserve
-    from backend.services.regles_metier import calculer_email
+    from backend.services.regles_metier import calculer_email, variantes_email
 
     annee = _annee(session, annee_id)
     rapport = RapportReleve(annee=annee.libelle)
@@ -177,10 +177,21 @@ def relever(
         )
         return (a or "").strip().lower() or None
 
+    def anciennes(p: Personne) -> list[str]:
+        """L'écriture d'avant la règle du 02/12/2026 (`nolan.le.guen@`) :
+        bien des comptes existants la portent encore."""
+        site = sites.get(p.site_id)
+        if p.email_attribuee or site is None:
+            return []
+        return [
+            a.lower() for a in variantes_email(p.prenom, p.nom, site.domaine_mail)
+            if a.lower() != affichee(p)
+        ]
+
     revendiquees: dict[str, set[int]] = {}
     tous = session.query(Personne).all()
     for p in tous:
-        for a in {(p.email_constate or "").strip().lower(), affichee(p)} - {None, ""}:
+        for a in {(p.email_constate or "").strip().lower(), affichee(p), *anciennes(p)} - {None, ""}:
             revendiquees.setdefault(a, set()).add(p.id)
 
     # L'adresse que chaque base KoXo détient en face d'un badge : un constat,
@@ -220,7 +231,9 @@ def relever(
             rapport.nb_deja_constatees += 1
             continue
 
-        attendues = [a for a in [affichee(p), *sorted(adresses_koxo.get(p.badge, ()))] if a]
+        attendues = [
+            a for a in [affichee(p), *anciennes(p), *sorted(adresses_koxo.get(p.badge, ()))] if a
+        ]
         trouves = list({id(u): u for a in attendues if (u := par_adresse.get(a))}.values())
 
         if len(trouves) > 1:

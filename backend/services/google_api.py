@@ -676,6 +676,29 @@ class ClientGoogle:
             suspendu=bool(u.get("suspended", False)),
         )
 
+    def adresse_prise(self, adresse: str) -> bool | None:
+        """Un compte, un alias ou un groupe porte-t-il déjà cette adresse ? Lecture seule.
+
+        Google refuse de créer un compte sur l'adresse d'un groupe autant que
+        sur celle d'un autre compte : les deux se vérifient. `users.get`
+        trouve aussi un alias. `None` si Google n'a pas répondu.
+        """
+        def absent(e: Exception) -> bool:
+            texte = str(e)
+            return "404" in texte or "notFound" in texte or "Resource Not Found" in texte
+
+        try:
+            self._service.users().get(userKey=adresse, projection="basic").execute()
+            return True
+        except Exception as e:  # pragma: no cover — dépend du réseau
+            if not absent(e):
+                return None
+        try:
+            self._service.groups().get(groupKey=adresse).execute()
+            return True
+        except Exception as e:  # pragma: no cover — dépend du réseau
+            return False if absent(e) else None
+
     def lire_utilisateurs(self, adresses: list[str]) -> dict[str, dict | None]:
         """Décrit quelques comptes, un appel par adresse. Lecture seule.
 

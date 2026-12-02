@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from backend.models import AnneeScolaire, Personne, Site, Snapshot
-from backend.services.regles_metier import calculer_email, normaliser_nom
+from backend.services.regles_metier import calculer_email, normaliser_nom, variantes_email
 
 # Ce qu'on peut dire d'un compte trouvé dans une branche
 INCONNU = "inconnu"
@@ -116,8 +116,10 @@ def recouper_avec_referentiel(
         if p.email_constate:
             par_email[p.email_constate.strip().lower()] = p
         for d in domaines:
-            calcule = calculer_email(p.prenom, p.nom, d)
-            if calcule:
+            # Les deux écritures : la règle actuelle (`nolan.leguen@`) et
+            # celle d'avant le 02/12/2026 (`nolan.le.guen@`), que portent
+            # encore bien des comptes.
+            for calcule in variantes_email(p.prenom, p.nom, d):
                 calcules.setdefault(calcule.lower(), []).append(p)
         par_nom.setdefault(
             (normaliser_nom(p.nom), normaliser_nom(p.prenom)), []

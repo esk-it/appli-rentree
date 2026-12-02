@@ -61,7 +61,7 @@ def test_signaux_concordants_donnent_nouveau(
     assert a.statut == "nouveau"
     assert a.classe == "61"
     assert a.login == "mlegall"
-    assert a.email == "mael.le.gall@lekreisker.fr"
+    assert a.email == "mael.legall@lekreisker.fr"
 
 
 def test_eleve_qui_poursuit_avec_compte_est_absent(
@@ -242,7 +242,7 @@ def test_csv_lisible_par_excel(
     assert r["Classe"] == "61"
     assert r["Régime"] == "D"
     assert r["Identifiant"] == "mlegall"
-    assert r["Adresse mail"] == "mael.le.gall@lekreisker.fr"
+    assert r["Adresse mail"] == "mael.legall@lekreisker.fr"
     assert r["Statut"] == "Nouveau"
 
 

@@ -277,21 +277,24 @@ def inscrit_sans_compte(session, site_factory, annee_factory, personne_factory):
 
 
 def test_une_adresse_calculee_fausse_est_vue(session, inscrit_sans_compte):
-    """Le cas réel : `alice.le.gall` calculé, `alice.legall` dans Google.
+    """Le calcul et Google n'écrivent pas la particule pareil.
 
-    Six élèves de NDE étaient dans ce cas. L'écran n'en montrait aucun, et
-    l'export en aurait fait six doublons à côté des vrais comptes.
+    Six élèves de NDE étaient dans ce cas (`alice.le.gall` calculé,
+    `alice.legall` dans Google). Depuis la règle du 02/12/2026, le calcul
+    colle la particule et le cas s'est retourné : c'est un compte ancien,
+    à points, que le calcul ne reproduit plus. L'export en aurait fait un
+    doublon à côté du vrai compte.
     """
     from backend.services.adresses_divergentes import detecter_divergences
 
     p = inscrit_sans_compte("LE GALL", "Alice", "alegall")
-    assert p.email == "alice.le.gall@lekreisker.fr", "l'adresse est calculée"
+    assert p.email == "alice.legall@lekreisker.fr", "l'adresse est calculée"
 
     r = detecter_divergences(
-        session, [_u("alice.legall@lekreisker.fr", "LE GALL", "Alice")]
+        session, [_u("alice.le.gall@lekreisker.fr", "LE GALL", "Alice")]
     )
     assert r.nb_resolvables == 1
-    assert r.divergences[0].adresse_google == "alice.legall@lekreisker.fr"
+    assert r.divergences[0].adresse_google == "alice.le.gall@lekreisker.fr"
 
 
 def test_un_entrant_sans_compte_nest_pas_un_ecart(session, inscrit_sans_compte):

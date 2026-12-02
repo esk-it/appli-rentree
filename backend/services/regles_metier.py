@@ -334,7 +334,7 @@ def proposer_suffixe(
       KoXo l'a refusé en créant le compte sous `nkerbiro1`. Deux élèves ont
       ainsi été créés sous un nom que le référentiel ignorait.
     """
-    from backend.models import LoginReserve, Personne
+    from backend.models import FicheFusionnee, LoginReserve, Personne
 
     if not login_base:
         return None
@@ -350,6 +350,15 @@ def proposer_suffixe(
         for r in session.query(LoginReserve)
         .filter(LoginReserve.login.like(f"{login_base}%"))
         .all()
+    }
+    # Les fiches réunies, comme `est_libre` : leur identifiant a pu servir
+    # sur un serveur KoXo, où le mode non destructif le laisse vivre.
+    logins_pris |= {
+        f.login
+        for f in session.query(FicheFusionnee)
+        .filter(FicheFusionnee.login.like(f"{login_base}%"))
+        .all()
+        if f.login
     }
 
     for suffixe in range(0, max_essais + 1):
@@ -397,14 +406,46 @@ def calculer_email(
     nom: str | None,
     domaine: str,
 ) -> str:
-    """Email canonique `prenom.nom@domaine`.
+    """L'adresse d'un compte **à créer** : `prenom.nom@domaine`, un seul point.
 
     - accents retirés, minuscules
     - apostrophes retirées
-    - espaces → points, tirets doubles → tiret simple
+    - espaces **supprimés** dans le prénom comme dans le nom
+      (`Nolan LE GUEN` → `nolan.leguen`), tirets conservés
+      (`BELLEC--ILY` → `bellec-ily`)
+
+    ## Pourquoi plus de points dans le nom (Johann, 02/12/2026)
+
+    La règle héritée du classeur historique remplaçait les espaces par des
+    points : `nolan.le.guen@`. Johann veut la forme `prénom.nom`, un seul
+    point — c'est déjà celle de la majorité des comptes existants aux noms
+    composés (193 contre 141 chez les élèves, relevé du 02/12/2026).
+
+    Les comptes existants ne changent pas : ils ont leur adresse
+    **constatée**. Pour les reconnaître, `variantes_email` rend aussi
+    l'ancienne écriture.
     """
-    p = normaliser_pour_email(prenom)
-    n = normaliser_pour_email(nom)
+    return _email(prenom, nom, domaine, "")
+
+
+def variantes_email(prenom: str | None, nom: str | None, domaine: str) -> list[str]:
+    """Les écritures qu'un compte **existant** peut porter, la règle actuelle d'abord.
+
+    Sert à reconnaître un compte, jamais à en créer un : 141 élèves ont un
+    compte à l'ancienne écriture (`nolan.le.guen@`), qu'aucun calcul à la
+    règle actuelle ne retrouverait.
+    """
+    vues: list[str] = []
+    for separateur in ("", "."):
+        a = _email(prenom, nom, domaine, separateur)
+        if a and a not in vues:
+            vues.append(a)
+    return vues
+
+
+def _email(prenom: str | None, nom: str | None, domaine: str, separateur: str) -> str:
+    p = normaliser_pour_email(prenom, separateur)
+    n = normaliser_pour_email(nom, separateur)
     if not p and not n:
         return ""
     if p and n:

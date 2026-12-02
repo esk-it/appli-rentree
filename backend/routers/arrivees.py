@@ -58,13 +58,54 @@ class PropositionOut(BaseModel):
     groupe_google: str | None
     personne_existante_id: int | None
     avertissements: list[str]
+    adresse_verifiee_google: bool | None = None
+
+
+_VUES_CHEZ_GOOGLE: dict[str, tuple[float, bool]] = {}
+"""Réponses de Google, gardées dix minutes : l'écran repropose à chaque
+champ modifié, et redemander la même adresse ne dirait rien de neuf."""
+
+_DUREE_VUE = 600.0
+
+
+def _verificateur_google(session: Session):
+    """`adresse -> bool | None`, ou `None` si le programme n'a pas accès à Google.
+
+    Le client n'est construit qu'à la première adresse inconnue du cache :
+    obtenir un jeton prend une seconde.
+    """
+    import time
+
+    from backend.services.google_api import ClientGoogle, charger_config
+
+    config = charger_config(session)
+    if config.valider():
+        return None
+    client: list = []
+
+    def existe(adresse: str) -> bool | None:
+        maintenant = time.monotonic()
+        vue = _VUES_CHEZ_GOOGLE.get(adresse)
+        if vue and maintenant - vue[0] < _DUREE_VUE:
+            return vue[1]
+        try:
+            if not client:
+                client.append(ClientGoogle(config))
+            reponse = client[0].adresse_prise(adresse)
+        except Exception:
+            return None
+        if reponse is not None:
+            _VUES_CHEZ_GOOGLE[adresse] = (maintenant, reponse)
+        return reponse
+
+    return existe
 
 
 @router.post("/proposer", response_model=PropositionOut)
 def proposer(
     payload: ProposerPayload, session: Session = Depends(db_session)
 ) -> PropositionOut:
-    """Ce que deviendrait cette personne. N'écrit rien."""
+    """Ce que deviendrait cette personne. N'écrit rien, ni ici ni chez Google."""
     try:
         p = proposer_arrivee(
             session,
@@ -75,6 +116,7 @@ def proposer(
             annee_id=payload.annee_id,
             classe=payload.classe,
             id_charlemagne=payload.id_charlemagne,
+            existe_chez_google=_verificateur_google(session),
         )
     except ArriveeImpossible as e:
         raise HTTPException(400, str(e)) from None
@@ -110,6 +152,10 @@ def enregistrer(
             annee_id=payload.annee_id,
             classe=payload.classe,
             id_charlemagne=payload.id_charlemagne,
+            # La même adresse que celle qu'on a vue proposée : sans Google
+            # ici, une adresse écartée pour cause de compte existant
+            # reviendrait à sa forme de base au moment d'enregistrer.
+            existe_chez_google=_verificateur_google(session),
         )
         personne = enregistrer_arrivee(
             session, prop,

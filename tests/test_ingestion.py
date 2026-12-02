@@ -442,7 +442,7 @@ class TestCaptureEmailConstate:
         _ingerer_eleves(session, df, "2025-2026", "reel", _rapport_vide())
         p = session.query(Personne).filter_by(type="eleve", id_charlemagne=5295).one()
         assert p.email_constate is None
-        assert p.email == "mael.le.gall@lekreisker.fr"
+        assert p.email == "mael.legall@lekreisker.fr", "un seul point depuis le 02/12/2026"
 
     def test_adresse_constatee_n_est_jamais_ecrasee(self, session, table_corr):
         """Une seconde ingestion ne réécrit pas l'adresse d'un compte en place."""
